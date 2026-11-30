@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Node.js API Security, Rate Limiting & OWASP Hardening</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-primary: #0a0e17;
+      --bg-surface: rgba(22, 28, 45, 0.7);
+      --bg-surface-elevated: rgba(30, 41, 69, 0.85);
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-glow: rgba(99, 102, 241, 0.35);
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent-primary: #6366f1;
+      --accent-hover: #4f46e5;
+      --accent-gradient: linear-gradient(135deg, #6366f1 0%, #ec4899 100%);
+      --emerald-glow: #10b981;
+      --amber-glow: #f59e0b;
+      --rose-glow: #f43f5e;
+      --cyan-glow: #06b6d4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 15% 15%, #131b31 0%, #0a0e17 60%),
+                  radial-gradient(circle at 85% 85%, #231124 0%, #0a0e17 60%);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem;
+      width: 100%;
+      flex: 1;
+    }
+
+    header {
+      margin-bottom: 2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .badge-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.35rem 0.8rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+
+    .badge-section {
+      background: rgba(99, 102, 241, 0.15);
+      border: 1px solid rgba(99, 102, 241, 0.4);
+      color: #a5b4fc;
+    }
+
+    .badge-live {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 8px currentColor;
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+
+    h1 {
+      font-size: 2.25rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      background: var(--accent-gradient);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.2;
+    }
+
+    p.subtitle {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      max-width: 820px;
+      line-height: 1.5;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 2rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      backdrop-filter: blur(12px);
+      border-radius: 1rem;
+      padding: 1.25rem;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .kpi-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(99, 102, 241, 0.4);
+    }
+
+    .kpi-title {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+      color: #fff;
+    }
+
+    .kpi-sub {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+    }
+
+    /* Interactive Laboratory Grid */
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      backdrop-filter: blur(12px);
+      border-radius: 1rem;
+      padding: 1.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .card-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card-desc {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* Controls */
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      border-radius: 0.5rem;
+      font-weight: 600;
+      font-size: 0.85rem;
+      padding: 0.65rem 1.15rem;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+
+    .btn-primary {
+      background: var(--accent-primary);
+      color: white;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      box-shadow: 0 0 15px rgba(99, 102, 241, 0.4);
+    }
+
+    .btn-outline {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+    }
+    .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.15);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+    }
+    .btn-danger:hover {
+      background: rgba(244, 63, 94, 0.25);
+    }
+
+    .btn-warning {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fcd34d;
+    }
+
+    .input-field {
+      width: 100%;
+      background: #080c14;
+      border: 1px solid var(--border-color);
+      border-radius: 0.5rem;
+      padding: 0.75rem;
+      color: var(--text-main);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      outline: none;
+    }
+    .input-field:focus {
+      border-color: var(--accent-primary);
+    }
+
+    /* Terminal Console */
+    .log-console {
+      background: #06090e;
+      border: 1px solid var(--border-color);
+      border-radius: 0.5rem;
+      padding: 1rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.78rem;
+      height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .log-line {
+      line-height: 1.4;
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .log-time { color: #64748b; }
+    .log-info { color: #38bdf8; }
+    .log-success { color: #4ade80; }
+    .log-warn { color: #facc15; }
+    .log-error { color: #f87171; }
+
+    pre.code-view {
+      background: #080c14;
+      padding: 0.85rem;
+      border-radius: 0.5rem;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.75rem;
+      color: #93c5fd;
+      overflow-x: auto;
+      max-height: 160px;
+    }
+
+    /* Progress bar */
+    .progress-bar-wrap {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 0.5rem 0;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent-gradient);
+      width: 100%;
+      transition: width 0.3s ease;
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="badge-bar">
+        <span class="badge badge-section">Section 18</span>
+        <span class="badge badge-live"><span class="pulse-dot"></span> OWASP Security Shields Active</span>
+        <span class="badge badge-section">Port 3008</span>
+      </div>
+      <h1>API Security, Rate Limiting & OWASP Hardening</h1>
+      <p class="subtitle">
+        Protect Node.js Express APIs against volumetric DDoS bursts, brute-force credential stuffing, NoSQL operator injection, and cross-site scripting (XSS).
+      </p>
+    </header>
+
+    <!-- Top Security Metrics -->
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-title">Total Requests <span>🌐</span></div>
+        <div class="kpi-value" id="kpiTotal">0</div>
+        <div class="kpi-sub">Traffic throughput</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Rate Limited (429) <span>🛑</span></div>
+        <div class="kpi-value" id="kpiBlocked" style="color: #f43f5e;">0</div>
+        <div class="kpi-sub" id="kpiBlockedRate">0% blocked</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Brute Force Lockout <span>🔒</span></div>
+        <div class="kpi-value" id="kpiLockout" style="color: #10b981; font-size: 1.5rem;">CLEAN</div>
+        <div class="kpi-sub" id="kpiLockoutSub">0 failed attempts</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">OWASP Headers <span>🛡️</span></div>
+        <div class="kpi-value" style="color: #6ee7b7;">A+</div>
+        <div class="kpi-sub">CSP, HSTS, NoSniff, DenyFrame</div>
+      </div>
+    </div>
+
+    <!-- Security Laboratory Testbeds -->
+    <div class="lab-grid">
+      
+      <!-- 1. Rate Limiting Testbed -->
+      <div class="card">
+        <div class="card-title">
+          <span>⚡</span> Rate Limiter (Sliding Window)
+        </div>
+        <p class="card-desc">
+          Enforces a strict quota of <strong>5 requests per 10-second window</strong>. Rapid bursts trigger an instant <code>429 Too Many Requests</code> with <code>Retry-After</code>.
+        </p>
+        <div class="progress-bar-wrap">
+          <div class="progress-fill" id="rateLimitProgress" style="width: 100%;"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; font-size: 0.78rem; font-family: 'JetBrains Mono'; color: var(--text-muted);">
+          <span id="rateLimitRemainingLabel">Remaining Quota: 5 / 5</span>
+          <span id="rateLimitTimerLabel">Window: 10s</span>
+        </div>
+        <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+          <button class="btn-primary" style="flex: 1;" onclick="sendRateLimitedRequest()">Single Request</button>
+          <button class="btn-danger" style="flex: 1;" onclick="fireBurstAttack()">🚀 10-Req Burst Attack</button>
+        </div>
+      </div>
+
+      <!-- 2. Brute-Force Login Throttler -->
+      <div class="card">
+        <div class="card-title">
+          <span>🔐</span> Brute-Force Login Throttler
+        </div>
+        <p class="card-desc">
+          Guards against credential stuffing. Tracks failed login attempts per IP and enforces a <strong>30-second IP lockout</strong> after 5 consecutive failures.
+        </p>
+        <div style="display: flex; gap: 0.5rem;">
+          <input type="text" class="input-field" id="loginUser" placeholder="username" value="attacker">
+          <input type="password" class="input-field" id="loginPass" placeholder="password" value="wrongpass">
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button class="btn-warning" style="flex: 1;" onclick="simulateFailedLogin()">Simulate Wrong Login</button>
+          <button class="btn-danger" style="flex: 1;" onclick="fireBruteForceSpam()">🔓 5x Spam Attack</button>
+        </div>
+        <button class="btn-outline" style="width: 100%;" onclick="sendValidLogin()">
+          ✅ Test Valid Admin Credentials
+        </button>
+      </div>
+
+      <!-- 3. NoSQL Injection & XSS Sanitizer -->
+      <div class="card">
+        <div class="card-title">
+          <span>🛡️</span> NoSQL & XSS Sanitizer
+        </div>
+        <p class="card-desc">
+          Recursively purges MongoDB query operator keys (<code>$gt</code>, <code>$where</code>) and strips dangerous <code>&lt;script&gt;</code> HTML entities before route handlers run.
+        </p>
+        <textarea class="input-field" id="sanitizePayload" rows="3" style="resize: none;">{
+  "username": { "$gt": "" },
+  "comment": "<script>alert('XSS')</script> Safe message"
+}</textarea>
+        <button class="btn-primary" onclick="testSanitizer()">
+          Sanitize Malicious Payload
+        </button>
+        <pre class="code-view" id="sanitizeResult">// Sanitized output will appear here...</pre>
+      </div>
+
+      <!-- 4. Tiered API Key Quotas -->
+      <div class="card">
+        <div class="card-title">
+          <span>🔑</span> Tiered API Key Quotas
+        </div>
+        <p class="card-desc">
+          Differentiates customer tiers dynamically: Free keys receive 5 requests / 10s, while Pro keys unlock 50 requests / 10s.
+        </p>
+        <div style="display: flex; gap: 0.5rem;">
+          <select class="input-field" id="apiKeySelect">
+            <option value="key-free-123">Free Tier (key-free-123 - 5 req/10s)</option>
+            <option value="key-pro-789">Pro Tier (key-pro-789 - 50 req/10s)</option>
+          </select>
+        </div>
+        <button class="btn-primary" onclick="testApiKeyRoute()">
+          Fetch Authenticated Tier Data
+        </button>
+        <pre class="code-view" id="apiKeyResult">// API key response will render here...</pre>
+      </div>
+
+    </div>
+
+    <!-- Live Event Log Console -->
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <div class="card-title">
+          <span>📡</span> Security Event Log Terminal
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button class="btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem;" onclick="clearLogs()">Clear Console</button>
+          <button class="btn-outline" style="padding: 0.35rem 0.65rem; font-size: 0.75rem;" onclick="resetServerSecurity()">Reset Security Buckets</button>
+        </div>
+      </div>
+      <div class="log-console" id="logConsole">
+        <div class="log-line">
+          <span class="log-time">[System]</span>
+          <span class="log-info">OWASP Security Shields, Sliding-Window Limiter & Sanitizer initialized.</span>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Section 18: API Security, Rate Limiting & OWASP Hardening • Part of <strong>The Node.js Learning Path</strong>
+    </footer>
+  </div>
+
+  <script>
+    function appendLog(type, message) {
+      const consoleEl = document.getElementById('logConsole');
+      const time = new Date().toLocaleTimeString();
+      const line = document.createElement('div');
+      line.className = 'log-line';
+      const typeClass = type === 'success' ? 'log-success' : type === 'error' ? 'log-error' : type === 'warn' ? 'log-warn' : 'log-info';
+      line.innerHTML = `<span class="log-time">[${time}]</span> <span class="${typeClass}">${message}</span>`;
+      consoleEl.appendChild(line);
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    async function refreshStats() {
+      try {
+        const res = await fetch('/api/security/stats');
+        const data = await res.json();
+        document.getElementById('kpiTotal').textContent = data.rateLimiting.totalRequests;
+        document.getElementById('kpiBlocked').textContent = data.rateLimiting.blockedRequests;
+        
+        const rate = data.rateLimiting.totalRequests > 0 
+          ? Math.round((data.rateLimiting.blockedRequests / data.rateLimiting.totalRequests) * 100)
+          : 0;
+        document.getElementById('kpiBlockedRate').textContent = `${rate}% blocked`;
+
+        const lockKpi = document.getElementById('kpiLockout');
+        const lockSub = document.getElementById('kpiLockoutSub');
+        if (data.bruteForceThrottling.isCurrentIpLocked) {
+          lockKpi.textContent = `LOCKED (${data.bruteForceThrottling.lockSecondsRemaining}s)`;
+          lockKpi.style.color = '#f43f5e';
+          lockSub.textContent = 'IP temporarily banned';
+        } else {
+          lockKpi.textContent = 'CLEAN';
+          lockKpi.style.color = '#10b981';
+          lockSub.textContent = '0 failed attempts';
+        }
+      } catch (err) {}
+    }
+
+    // 1. Rate Limiter Actions
+    async function sendRateLimitedRequest() {
+      try {
+        const res = await fetch('/api/rate-limited');
+        const remaining = res.headers.get('X-RateLimit-Remaining');
+        const limit = res.headers.get('X-RateLimit-Limit');
+        const data = await res.json();
+
+        if (res.status === 200) {
+          appendLog('success', `[200 OK] /api/rate-limited - Remaining Quota: ${remaining}/${limit}`);
+          updateRateLimitUI(remaining, limit);
+        } else if (res.status === 429) {
+          appendLog('error', `[429 BLOCKED] Rate limit exceeded! Retry after: ${data.retryAfterSeconds}s`);
+          updateRateLimitUI(0, limit);
+        }
+        refreshStats();
+      } catch (err) {
+        appendLog('error', `Request error: ${err.message}`);
+      }
+    }
+
+    async function fireBurstAttack() {
+      appendLog('warn', '⚡ Launching 10 rapid burst requests to /api/rate-limited...');
+      for (let i = 1; i <= 10; i++) {
+        sendRateLimitedRequest();
+      }
+    }
+
+    function updateRateLimitUI(remaining, limit) {
+      if (remaining === null || limit === null) return;
+      const pct = Math.round((remaining / limit) * 100);
+      document.getElementById('rateLimitProgress').style.width = pct + '%';
+      document.getElementById('rateLimitRemainingLabel').textContent = `Remaining Quota: ${remaining} / ${limit}`;
+    }
+
+    // 2. Brute-Force Login Actions
+    async function simulateFailedLogin() {
+      const username = document.getElementById('loginUser').value;
+      const password = document.getElementById('loginPass').value;
+
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+
+        if (res.status === 401) {
+          appendLog('warn', `[401 UNAUTHORIZED] Login failed! Remaining attempts: ${data.remainingAttemptsBeforeLockout}`);
+        } else if (res.status === 423) {
+          appendLog('error', `[423 LOCKED] IP Address locked for ${data.lockedSecondsRemaining}s! Brute-force threshold triggered.`);
+        }
+        refreshStats();
+      } catch (err) {
+        appendLog('error', `Login error: ${err.message}`);
+      }
+    }
+
+    async function fireBruteForceSpam() {
+      appendLog('warn', '🔓 Firing 5 consecutive invalid login attempts to trigger IP lockout...');
+      for (let i = 0; i < 5; i++) {
+        await simulateFailedLogin();
+      }
+    }
+
+    async function sendValidLogin() {
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'admin', password: 'supersecret123' })
+        });
+        const data = await res.json();
+
+        if (res.status === 200) {
+          appendLog('success', `[200 OK] Logged in as admin! Token: ${data.token.substr(0, 25)}... Lockout counter reset.`);
+        } else if (res.status === 423) {
+          appendLog('error', `[423 LOCKED] Cannot login! IP is currently banned for ${data.lockedSecondsRemaining}s.`);
+        }
+        refreshStats();
+      } catch (err) {
+        appendLog('error', `Valid login error: ${err.message}`);
+      }
+    }
+
+    // 3. Sanitizer Actions
+    async function testSanitizer() {
+      const raw = document.getElementById('sanitizePayload').value;
+      try {
+        const parsed = JSON.parse(raw);
+        const res = await fetch('/api/sanitize', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(parsed)
+        });
+        const data = await res.json();
+        document.getElementById('sanitizeResult').textContent = JSON.stringify(data.sanitizedBody, null, 2);
+        appendLog('success', '🛡️ Payload sanitized! Purged NoSQL operators and stripped script tags.');
+      } catch (err) {
+        appendLog('error', `Invalid JSON in payload field: ${err.message}`);
+      }
+    }
+
+    // 4. API Key Tier Actions
+    async function testApiKeyRoute() {
+      const key = document.getElementById('apiKeySelect').value;
+      try {
+        const res = await fetch('/api/data', {
+          headers: { 'x-api-key': key }
+        });
+        const remaining = res.headers.get('X-RateLimit-Remaining');
+        const data = await res.json();
+
+        if (res.status === 200) {
+          document.getElementById('apiKeyResult').textContent = JSON.stringify(data, null, 2);
+          appendLog('success', `[200 OK] /api/data (${data.tier.toUpperCase()}) - Remaining quota: ${remaining}`);
+        } else if (res.status === 429) {
+          document.getElementById('apiKeyResult').textContent = JSON.stringify(data, null, 2);
+          appendLog('error', `[429 BLOCKED] ${data.message}`);
+        }
+      } catch (err) {
+        appendLog('error', `API Key error: ${err.message}`);
+      }
+    }
+
+    async function resetServerSecurity() {
+      await fetch('/api/security/reset', { method: 'POST' });
+      appendLog('warn', '🔄 All rate limit counters and IP lockouts cleared on server.');
+      updateRateLimitUI(5, 5);
+      refreshStats();
+    }
+
+    function clearLogs() {
+      document.getElementById('logConsole').innerHTML = '';
+    }
+
+    // Initial poll
+    refreshStats();
+    setInterval(refreshStats, 3000);
+  </script>
+</body>
+</html>
